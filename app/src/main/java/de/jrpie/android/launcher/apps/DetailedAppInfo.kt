@@ -5,9 +5,11 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherActivityInfo
 import android.graphics.drawable.Drawable
 import android.os.UserHandle
+import de.jrpie.android.launcher.Application
 import de.jrpie.android.launcher.actions.Action
 import de.jrpie.android.launcher.actions.AppAction
 import de.jrpie.android.launcher.getUserFromId
+import de.jrpie.android.launcher.icons.IconPack
 
 /**
  * Stores information used to create [de.jrpie.android.launcher.ui.list.apps.AppsRecyclerAdapter] rows.
@@ -19,12 +21,8 @@ class DetailedAppInfo(
     private val removable: Boolean = true,
 ) : AbstractDetailedAppInfo {
 
-    constructor(activityInfo: LauncherActivityInfo, private: Boolean) : this(
-        AppInfo(
-            activityInfo.applicationInfo.packageName,
-            activityInfo.name,
-            activityInfo.user.hashCode()
-        ),
+    constructor(activityInfo: LauncherActivityInfo, icon: Drawable?, private: Boolean) : this(
+        AppInfo.fromLauncherActivityInfo(activityInfo),
         activityInfo.label,
         private,
         // App can be uninstalled iff it is not a system app
@@ -64,7 +62,9 @@ class DetailedAppInfo(
     companion object {
         fun fromAppInfo(appInfo: AppInfo, context: Context): DetailedAppInfo? {
             return appInfo.getLauncherActivityInfo(context)?.let {
-                DetailedAppInfo(it, it.user == getPrivateSpaceUser(context))
+                DetailedAppInfo(it,
+                    (context.applicationContext as? Application)?.iconPack?.loadIcon(context, appInfo),
+                    it.user == getPrivateSpaceUser(context))
             }
         }
     }
