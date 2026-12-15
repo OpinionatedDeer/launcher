@@ -28,6 +28,7 @@ import de.jrpie.android.launcher.icons.loadIconPacks
 import de.jrpie.android.launcher.preferences.LauncherPreferences
 import de.jrpie.android.launcher.preferences.migratePreferencesToNewVersion
 import de.jrpie.android.launcher.preferences.resetPreferences
+import de.jrpie.android.launcher.apps.DiskCache
 import de.jrpie.android.launcher.apps.IconCache
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -63,14 +64,17 @@ class Application : android.app.Application() {
     // TODO: only update specific apps
     private val launcherAppsCallback = object : LauncherApps.Callback() {
         override fun onPackageRemoved(p0: String?, p1: UserHandle?) {
+            p0?.let { IconCache.invalidate(it) }
             loadApps()
         }
 
         override fun onPackageAdded(p0: String?, p1: UserHandle?) {
+            p0?.let { IconCache.invalidate(it) }
             loadApps()
         }
 
         override fun onPackageChanged(p0: String?, p1: UserHandle?) {
+            p0?.let { IconCache.invalidate(it) }
             loadApps()
         }
 
@@ -114,6 +118,10 @@ class Application : android.app.Application() {
             customAppNames = LauncherPreferences.apps().customNames()
         } else if (pref == LauncherPreferences.apps().keys().pinnedShortcuts()) {
             loadApps()
+        } else if (pref == LauncherPreferences.apps().keys().iconDiskCache()) {
+            if (!LauncherPreferences.apps().iconDiskCache()) {
+                DiskCache.clear()
+            }
         }
 
         if (pref?.startsWith("theme.") == true || pref?.startsWith("display.") == true) {

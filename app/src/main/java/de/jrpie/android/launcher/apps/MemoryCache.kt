@@ -2,7 +2,6 @@ package de.jrpie.android.launcher.apps
 
 import android.app.ActivityManager
 import android.content.Context
-import android.content.pm.LauncherActivityInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -13,6 +12,7 @@ import android.util.Log
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.graphics.createBitmap
 import de.jrpie.android.launcher.R
+import de.jrpie.android.launcher.preferences.LauncherPreferences
 
 object IconCache{
     private var ICON_SIZE: Int = 0
@@ -39,23 +39,50 @@ object IconCache{
             "IconCache",
             "Initialized: max=${cache.maxSize() / 1024f / 1024f} MB"
         )
+
+        DiskCache.initialize(context, ICON_SIZE)
+    }
+
+    fun key(appInfo: AppInfo): String {
+        // '@' cannot occur in package or class names, so a package prefix match is safe
+        return "${appInfo.packageName}@${appInfo.user}@${appInfo.activityName}"
     }
 
     fun getIcon(context: Context, appInfo: AppInfo): Drawable {
-        val key = "${appInfo.packageName}:${appInfo.user}"
+        val key = key(appInfo)
 
         cache.get(key)?.let {
             return it.toDrawable(context.resources)
         }
 
-        val icon = fetchIcon(context, appInfo)
+        val useDisk = LauncherPreferences.apps().iconDiskCache()
+        if (useDisk) {
+            DiskCache.get(key, appInfo)?.let {
+                cache.put(key, it)
+                return it.toDrawable(context.resources)
+            }
+        }
+
+        val icon = loadIcon(context, appInfo)
         if (icon != null) {
-            val processedIcon = processIconSize(icon)
-            cache.put(key, processedIcon)
-            return processedIcon.toDrawable(context.resources)
+            cache.put(key, icon)
+            if (useDisk) {
+                DiskCache.requestRebuild(appInfo)
+            }
+            return icon.toDrawable(context.resources)
         }
 
         return Color.TRANSPARENT.toDrawable()
+    }
+
+    fun invalidate(packageName: String) {
+        val prefix = "$packageName@"
+        cache.snapshot().keys.filter { it.startsWith(prefix) }.forEach { cache.remove(it) }
+        DiskCache.invalidate(packageName)
+    }
+
+    internal fun loadIcon(context: Context, appInfo: AppInfo): Bitmap? {
+        return fetchIcon(context, appInfo)?.let { processIconSize(it) }
     }
 
     private fun fetchIcon(
