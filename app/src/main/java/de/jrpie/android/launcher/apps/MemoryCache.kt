@@ -13,11 +13,24 @@ import androidx.core.graphics.drawable.toDrawable
 import androidx.core.graphics.createBitmap
 import de.jrpie.android.launcher.R
 import de.jrpie.android.launcher.preferences.LauncherPreferences
+import java.util.concurrent.atomic.AtomicInteger
 
 object IconCache{
     private var ICON_SIZE: Int = 0
     private const val CACHE_PERCENT = 10
     private lateinit var cache: LruCache<String, Bitmap>
+
+    // TODO: temporary statistics, remove once the disk cache is evaluated
+    private val memoryHits = AtomicInteger()
+    private val diskHits = AtomicInteger()
+    private val misses = AtomicInteger()
+
+    private fun logStats(event: String) {
+        Log.d(
+            "IconCache",
+            "$event: memory hits=${memoryHits.get()} disk hits=${diskHits.get()} misses=${misses.get()}"
+        )
+    }
 
     fun initialize(context: Context){
         ICON_SIZE = context.resources.getDimensionPixelSize(R.dimen.app_icon_side)
@@ -52,17 +65,22 @@ object IconCache{
         val key = key(appInfo)
 
         cache.get(key)?.let {
+            if (memoryHits.incrementAndGet() % 100 == 0) logStats("memory hit")
             return it.toDrawable(context.resources)
         }
 
         val useDisk = LauncherPreferences.apps().iconDiskCache()
         if (useDisk) {
             DiskCache.get(key, appInfo)?.let {
+                diskHits.incrementAndGet()
+                logStats("disk hit $key")
                 cache.put(key, it)
                 return it.toDrawable(context.resources)
             }
         }
 
+        misses.incrementAndGet()
+        logStats("miss $key")
         val icon = loadIcon(context, appInfo)
         if (icon != null) {
             cache.put(key, icon)
