@@ -28,6 +28,7 @@ object DiskCache {
     private const val LOG_TAG = "DiskCache"
     private const val VERSION = 1
     private const val INDEX_FILE = "index"
+    private const val ICON_EXTENSION = ".png"
 
     private lateinit var root: File
     private lateinit var dir: File
@@ -57,7 +58,7 @@ object DiskCache {
     fun get(key: String, appInfo: AppInfo): Bitmap? {
         val ts = index[key] ?: return null
         if (ts != lastUpdateTime(appInfo.packageName)) return null
-        return BitmapFactory.decodeFile(File(dir, "$key.png").path)
+        return BitmapFactory.decodeFile(iconFile(key).path)
     }
 
     fun requestRebuild(appInfo: AppInfo) {
@@ -97,9 +98,9 @@ object DiskCache {
 
                 val ts = lastUpdateTime(app.packageName) ?: continue
                 val icon = IconCache.loadIcon(appContext, app) ?: continue
-                val tmp = File(dir, "$key.png.tmp")
+                val tmp = File(dir, "${iconFile(key).name}.tmp")
                 tmp.outputStream().use { icon.compress(Bitmap.CompressFormat.PNG, 100, it) }
-                if (tmp.renameTo(File(dir, "$key.png"))) {
+                if (tmp.renameTo(iconFile(key))) {
                     index[key] = ts
                 }
             }
@@ -108,6 +109,10 @@ object DiskCache {
             tmp.writeText(index.entries.joinToString("") { "${it.key}\t${it.value}\n" })
             tmp.renameTo(File(dir, INDEX_FILE))
         } catch (e: Exception) {
+            // Intentionally broad: besides IOException, loading icons can throw
+            // SecurityException, DeadSystemException, BadParcelableException, ...
+            // An exception escaping this coroutine would crash the launcher
+            // (see the uncaught exception handler in Application.onCreate).
             Log.w(LOG_TAG, "rebuilding icon cache failed", e)
             pending.clear()
         } finally {
@@ -121,8 +126,10 @@ object DiskCache {
 
     private fun remove(key: String) {
         index.remove(key)
-        File(dir, "$key.png").delete()
+        iconFile(key).delete()
     }
+
+    private fun iconFile(key: String) = File(dir, "$key$ICON_EXTENSION")
 
     private fun lastUpdateTime(packageName: String): Long? {
         val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
